@@ -395,6 +395,10 @@ type OSOption struct {
 	// ImageNameOS is the {os} part of default image names. Derived from ID
 	// when empty: ubuntu-2404 -> ubuntu-24.04, rockylinux-9 -> rockylinux-9.
 	ImageNameOS string `json:"imageNameOS"`
+	// PackerVars are Packer variables for every build of this OS, e.g.
+	// redhat_releasever and redhat_kernel_version. A build's extra vars
+	// override them; the form's own fields override both.
+	PackerVars map[string]string `json:"packerVars"`
 }
 
 type CatalogConfig struct {

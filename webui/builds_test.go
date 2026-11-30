@@ -228,6 +228,44 @@ func TestPackerVars(t *testing.T) {
 	}
 }
 
+func TestOSPackerVars(t *testing.T) {
+	cfg := testConfig()
+	for i := range cfg.Catalog.OperatingSystems {
+		if o := &cfg.Catalog.OperatingSystems[i]; o.ID == "rockylinux-9" {
+			o.PackerVars = map[string]string{
+				"redhat_releasever":     "9.8",
+				"redhat_kernel_version": "5.14.0-687.66.1.el9_8",
+				"image_name":            "from-the-os-entry", // the form's field wins
+			}
+		}
+	}
+
+	r := &BuildRequest{OS: "rockylinux-9", KubernetesVersion: "v1.36.2",
+		ExtraVars: map[string]string{"redhat_kernel_version": "5.14.0-687.65.1.el9_8"}}
+	if err := r.normalize(cfg); err != nil {
+		t.Fatal(err)
+	}
+	v := r.packerVars(cfg)
+	for k, want := range map[string]string{
+		"redhat_releasever":     "9.8",                   // from the OS entry
+		"redhat_kernel_version": "5.14.0-687.65.1.el9_8", // the build's extra var
+		"image_name":            r.ImageName,             // the form
+	} {
+		if v[k] != want {
+			t.Errorf("%s = %q, want %q", k, v[k], want)
+		}
+	}
+
+	// Other OSes don't get them.
+	u := &BuildRequest{OS: "ubuntu-2204", KubernetesVersion: "v1.36.2"}
+	if err := u.normalize(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := u.packerVars(cfg)["redhat_releasever"]; ok {
+		t.Error("redhat_releasever leaked into an Ubuntu build")
+	}
+}
+
 func TestSourceImageFromPrismCentral(t *testing.T) {
 	cfg := testConfig()
 	byName := &BuildRequest{OS: "rhel-9", SourceImage: "rhel-9.6-kvm-golden"}

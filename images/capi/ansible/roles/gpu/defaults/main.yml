@@ -23,7 +23,7 @@ gpu_flatcar_nvidia_runtime_url: ""
 gpu_flatcar_nvidia_runtime_filename: ""
 
 # --- Driver for a GPU attached to the build VM --------------------------------
-# Used through tasks_from (prepare.yml from ansible/gpu-prepare.yml, install.yml
+# Used through tasks_from (prepare.yml from ansible/os-update.yml, install.yml
 # from node.yml) when gpu_enabled is true, e.g. a Nutanix build with
 # nutanix_gpu_name set. The gpu_vendor/node_custom_roles_pre flow above is
 # separate and unchanged.

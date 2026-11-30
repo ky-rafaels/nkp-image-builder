@@ -35,6 +35,12 @@
   ansible.builtin.include_tasks: photon.yml
   when: ansible_facts['os_family'] == "VMware Photon OS"
 
+- name: Remove the kernels the image doesn't boot
+  ansible.builtin.include_tasks: kernels.yml
+  when:
+    - setup_remove_unbooted_kernels | bool
+    - ansible_facts['os_family'] in ['Debian', 'RedHat']
+
 # Copy in pip config file when defined
 - name: Install pip config file
   ansible.builtin.copy:

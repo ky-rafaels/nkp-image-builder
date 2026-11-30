@@ -46,7 +46,7 @@ Prism Central, ready for use with Nutanix Kubernetes Platform (NKP).
 | FIPS 140 mode (RHEL 9, Rocky 9) | `fips_enabled=true` plus the `fips.*` sources from the chart. See [FIPS images](#fips-images). |
 | Attach a GPU (Ubuntu, RHEL 9, Rocky 9) | `nutanix_gpu_name`, plus the `gpu.nvidia.*` driver settings from the chart. See [GPU images](#gpu-images). |
 | Proxies, extra packages | `http_proxy`, `https_proxy`, `no_proxy`, `extra_debs`, `extra_rpms` |
-| Extra variables | any other variable in `packer/nutanix/variables.pkr.hcl` except credentials, SSH, naming and custom ansible/post-processor hooks |
+| Extra variables | any other variable in `packer/nutanix/variables.pkr.hcl` except credentials, SSH, naming and custom ansible/post-processor hooks. They override the OS's `packerVars` from the chart, e.g. `redhat_releasever` (see [OS updates and the kernel](#os-updates-and-the-kernel)) |
 | Credential override | per-build Secret: `NUTANIX_ENDPOINT/PORT/INSECURE/USERNAME/PASSWORD`, `RHSM_USER/PASS` |
 | Network: Online, save OS packages | `airgap_harvest_dir`, `airgap_harvest_upload_url` (the artifact store). See [Air-gapped builds](#air-gapped-builds). |
 | Network: Air-gapped | `airgap_artifacts_dir` (the artifacts the build pod downloaded) and `airgap_os_package_bundles` |
@@ -60,6 +60,50 @@ FIPS images get the FIPS 2.3.1 bundle instead (see [FIPS images](#fips-images)).
 An extra `containerd_version` must be one the bundled `containerd.service`
 supports (`containerd_service_template_versions` in the containerd role,
 currently 2.3.1 and 2.3.2), or the build fails.
+
+## OS updates and the kernel
+
+Every RHEL, Rocky and Ubuntu build brings the source image up to date before
+anything else (`ansible/os-update.yml`):
+
+1. It upgrades every package, the kernel included, from the build's repos.
+2. It reboots once (`packer/files/reboot-if-needed.sh`) when FIPS mode, a GPU
+   or a new kernel needs it. FIPS and GPU builds always reboot, as before.
+   The FIPS, STIG and GPU steps and goss then run on the kernel the image
+   boots.
+3. It removes every other kernel, including the source image's. The image
+   carries only the patched kernel, so CVE scans don't report the old one.
+   Set the Packer variable `remove_unbooted_kernels=false` to keep it.
+
+By default the build installs the newest release in the repos. Rocky Linux's
+own repos follow the newest 9.x: once Rocky 9.9 is out, a build from a 9.8
+image becomes 9.9. To stay on a minor release, set these per OS in
+`catalog.operatingSystems[].packerVars`, or per build as extra variables:
+
+| Variable | Effect |
+|---|---|
+| `redhat_releasever` | Pins RHEL or Rocky Linux to a minor release, e.g. `9.8`. Rocky installs from that release on `rocky_repo_base_url` (`https://dl.rockylinux.org` or your mirror of it): from `pub/` while it's current, from `vault/` once it's superseded. **A superseded Rocky release gets no more fixes.** RHEL uses `subscription-manager release` and needs RHSM; updates after the next minor release need EUS repos. The source image must not be newer. |
+| `redhat_kernel_version` | Installs and boots exactly this kernel, e.g. `5.14.0-687.66.1.el9_8` (version-release, no architecture), and keeps the upgrade from replacing it. It must be in the build's repos. |
+
+For example, Rocky Linux 9.8 with its last kernel:
+
+```yaml
+catalog:
+  operatingSystems:
+    - id: rockylinux-9
+      label: Rocky Linux 9
+      fipsCapable: true
+      stigCapable: true
+      gpuCapable: true
+      packerVars:
+        redhat_releasever: "9.8"
+        redhat_kernel_version: "5.14.0-687.66.1.el9_8"
+```
+
+Ubuntu builds get the newest kernel for their release from the archive.
+Flatcar's kernel is part of the Flatcar release, so use a newer Flatcar image
+for a newer kernel. Air-gapped builds install the kernel their OS package
+bundle holds, so harvest the bundle again after changing these.
 
 ## FIPS images
 
@@ -149,9 +193,9 @@ checked against a real GPU:
     `NVIDIA_VGPU_LICENSE_TOKEN` key (the NLS client configuration token) to the
     Nutanix credentials Secret; it is written to
     `/etc/nvidia/ClientConfigToken/` and `nvidia-gridd` is enabled.
-* **Order of the build.** After the FIPS/STIG preparation the build upgrades
-  the OS, blocks nouveau and reboots into the newest kernel
-  (`ansible/gpu-prepare.yml`), then checks the GPU is on the PCI bus. Next it
+* **Order of the build.** The build upgrades the OS and blocks nouveau
+  (`ansible/os-update.yml`), then reboots into the newest kernel, together
+  with the FIPS reboot, and checks the GPU is on the PCI bus. Next it
   installs the driver for the kernel the image boots, loads it, and fails
   unless `nvidia-smi` sees the GPU (`roles/gpu`, `install.yml`). goss checks
   `nvidia-smi` again at the end. `nvidia-persistenced` is enabled.

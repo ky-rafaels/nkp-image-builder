@@ -517,6 +517,32 @@ variable "remove_extra_repos" {
   type    = string
   default = "false"
 }
+
+# --- OS release and kernel ----------------------------------------------------
+# Every RHEL, Rocky Linux and Ubuntu build first upgrades the OS
+# (ansible/os-update.yml), reboots into the new kernel when there is one
+# (packer/files/reboot-if-needed.sh), and then removes the kernels the image
+# doesn't boot, so the image carries only the patched kernel.
+variable "redhat_releasever" {
+  type        = string
+  description = "Pin RHEL or Rocky Linux to this minor release, e.g. 9.8. Rocky installs from that release on rocky_repo_base_url (from vault/ once it's superseded, when it gets no more updates); RHEL sets it with subscription-manager release (needs RHSM; updates after the next minor release need EUS repos). Empty: the latest release."
+  default     = ""
+}
+variable "rocky_repo_base_url" {
+  type        = string
+  description = "Where redhat_releasever finds Rocky Linux releases: dl.rockylinux.org or a mirror of it with its pub/rocky and vault/rocky trees."
+  default     = "https://dl.rockylinux.org"
+}
+variable "redhat_kernel_version" {
+  type        = string
+  description = "Install and boot exactly this RHEL or Rocky Linux kernel, e.g. 5.14.0-687.66.1.el9_8 (version-release, no architecture); the OS upgrade leaves the kernel packages at it. It must be in the repos the build uses. Empty: the newest kernel there."
+  default     = ""
+}
+variable "remove_unbooted_kernels" {
+  type        = bool
+  description = "Remove every kernel the image doesn't boot (the source image's), after rebooting into the new one."
+  default     = true
+}
 variable "ubuntu_repo" {
   type    = string
   default = "http://us.archive.ubuntu.com/ubuntu"
@@ -753,7 +779,7 @@ variable "stig_partition_sizes" {
 
 # --- GPU ----------------------------------------------------------------------
 # With nutanix_gpu_name set, that GPU is attached to the build VM and the NVIDIA
-# driver for it is installed and checked with nvidia-smi (ansible/gpu-prepare.yml,
+# driver for it is installed and checked with nvidia-smi (ansible/os-update.yml,
 # ansible/roles/gpu tasks install.yml). Passthrough GPUs get NVIDIA's data
 # center driver: from the Ubuntu archive on Ubuntu, from NVIDIA's CUDA repo on
 # RHEL/Rocky. vGPU profiles get the vGPU guest driver from

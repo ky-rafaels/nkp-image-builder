@@ -39,6 +39,17 @@ command:
     stdout: ["+{{ .Vars.kubernetes_build_metadata }}"]
     timeout: 0
 {{end}}
+{{if and (eq (printf "%v" .Vars.remove_unbooted_kernels) "true") (or (eq .Vars.OS "rhel") (eq .Vars.OS "rockylinux") (eq .Vars.OS "ubuntu"))}}
+  # The OS upgrade's kernel is the only one left (roles/setup, kernels.yml).
+  Only the kernel the image boots is installed:
+    exec: >-
+      bash -c 'if command -v rpm >/dev/null 2>&1 && rpm -q kernel-core >/dev/null 2>&1;
+      then rpm -q --qf "%{VERSION}-%{RELEASE}.%{ARCH}\n" kernel-core;
+      else dpkg-query -W -f "\${db:Status-Abbrev} \${Package}\n" "linux-image-[0-9]*" "linux-image-unsigned-[0-9]*" 2>/dev/null | awk "\$1 == \"ii\" { print \$2 }"; fi | sort -u | wc -l'
+    exit-status: 0
+    stdout: ["/^1$/"]
+    timeout: 0
+{{end}}
 {{if eq (printf "%v" .Vars.gpu_enabled) "true"}}
   NVIDIA driver drives the attached GPU:
     exec: nvidia-smi -L

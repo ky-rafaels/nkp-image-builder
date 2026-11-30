@@ -41,6 +41,35 @@ setup_policy_rc_d_backup: >-
 # Only added when dnf.conf doesn't set it already, and the sysprep role takes
 # it out again, so the image keeps the distribution's setting. 0 disables.
 setup_dnf_build_max_parallel_downloads: 10
-# `dnf clean all` before upgrading. node.yml turns it off for GPU builds,
-# whose gpu-prepare.yml run of this role refreshed the metadata minutes ago.
+# `dnf clean all` before upgrading. node.yml turns it off: the os-update.yml
+# run of this role refreshed the metadata minutes before.
 setup_dnf_clean: true
+
+# Pin RHEL or Rocky Linux to a minor release, e.g. "9.8" (tasks/release.yml).
+# Rocky: its own repo files point at that release on rocky_repo_base_url,
+# under pub/ while it's the current release and vault/ once superseded,
+# when it gets no more updates. RHEL: subscription-manager release --set;
+# updates after the next minor release need EUS repos. The source image must
+# not be newer. Empty: the latest release.
+redhat_releasever: ""
+rocky_repo_base_url: https://dl.rockylinux.org
+# Install exactly this kernel, e.g. "5.14.0-687.66.1.el9_8", boot it, and
+# keep the upgrade from replacing it. Empty: the newest kernel in the repos.
+redhat_kernel_version: ""
+# The kernel packages, of which several versions can be installed side by
+# side; the kernel pin holds them and tasks/kernels.yml removes old ones.
+setup_redhat_kernel_packages:
+  - kernel
+  - kernel-core
+  - kernel-modules
+  - kernel-modules-core
+  - kernel-modules-extra
+  - kernel-devel
+  - kernel-devel-matched
+  - kernel-uki-virt
+
+# After the OS upgrade, remove every installed kernel except the running one
+# and the one the image boots (tasks/kernels.yml). Once the build has
+# rebooted into the new kernel (packer/files/reboot-if-needed.sh), they're the
+# same, so the image holds only the kernel it boots.
+setup_remove_unbooted_kernels: true

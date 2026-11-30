@@ -25,7 +25,7 @@
   ansible.builtin.fail:
     msg: >-
       The nouveau driver is loaded, so the NVIDIA driver can't bind the GPU.
-      ansible/gpu-prepare.yml blocks nouveau before the reboot; check
+      ansible/os-update.yml blocks nouveau before the reboot; check
       /etc/modprobe.d/blocklist-nouveau.conf made it into the initramfs.
   when: gpu_nouveau_loaded.rc == 0
 

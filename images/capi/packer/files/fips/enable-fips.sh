@@ -48,14 +48,15 @@ if fips-mode-setup --is-enabled; then
   exit 0
 fi
 
-# Sets the FIPS crypto policy, adds the dracut fips module and regenerates the
-# initramfs, and adds fips=1 (and boot=UUID=… when /boot is separate) to every
-# installed kernel's command line via grubby.
+# Sets the FIPS crypto policy and adds fips=1 (and boot=UUID=… when /boot is
+# separate) to every installed kernel's command line via grubby, including
+# the one ansible/os-update.yml just installed. Its initramfs needs nothing
+# more: dracut's fips module is in every initramfs dracut builds.
 fips-mode-setup --enable
 
-# Kernels installed later (e.g. by the build's `dnf update`) take their
-# command line from /etc/kernel/cmdline when it exists, else from the running
-# kernel's. Make sure fips=1 survives either way.
+# Kernels installed later take their command line from /etc/kernel/cmdline
+# when it exists, else from the running kernel's. Make sure fips=1 survives
+# either way.
 if [[ -f /etc/kernel/cmdline ]] && ! grep -qw 'fips=1' /etc/kernel/cmdline; then
   sed -i 's/$/ fips=1/' /etc/kernel/cmdline
 fi

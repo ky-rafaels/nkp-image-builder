@@ -11,10 +11,10 @@ echo '{"nutanix_gpu_name": "NVIDIA L40S"}' > gpu.json
 PACKER_VAR_FILES=gpu.json make build-nutanix-ubuntu-2404
 ```
 
-1. `ansible/gpu-prepare.yml` upgrades the OS (the `setup` role), blocks
+1. `ansible/os-update.yml` upgrades the OS (the `setup` role), blocks
    nouveau and rebuilds the initramfs. Packer then reboots into the newest
-   kernel, and `packer/files/gpu/check-gpu.sh` checks the GPU is on the PCI
-   bus.
+   kernel (`packer/files/reboot-if-needed.sh`, the same reboot as FIPS), and
+   `packer/files/gpu/check-gpu.sh` checks the GPU is on the PCI bus.
 2. `node.yml` runs `tasks/install.yml` after the node role:
    * passthrough GPU: NVIDIA's data center driver, branch
      `gpu_nvidia_driver_branch` (default 580). Ubuntu uses `ubuntu-drivers

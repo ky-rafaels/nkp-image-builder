@@ -12,15 +12,17 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# First pass of a build with a GPU attached to the build VM (gpu_enabled):
-# upgrade the OS with the same setup role (repos, mirrors, RHSM, EPEL) that
-# node.yml runs, and keep nouveau off the GPU. The build then reboots, so
-# node.yml installs the NVIDIA driver (roles/gpu, install.yml) on the newest
-# kernel and can load it and check it against the GPU without a reboot in
-# the middle of the playbook. Does nothing, without connecting, when
-# gpu_enabled is false.
+# First pass of every RHEL, Rocky and Ubuntu build: upgrade the OS with the
+# setup role node.yml runs (repos, mirrors, RHSM, EPEL, release and kernel
+# pins), so the kernel the image boots is installed before anything else.
+# With a GPU attached, also keep nouveau off it. The build then reboots once,
+# when FIPS mode, the GPU or a new kernel needs it
+# (packer/files/reboot-if-needed.sh), so FIPS, STIG, the NVIDIA driver and
+# goss all run on the kernel the image boots, and node.yml removes the
+# kernels it doesn't (setup role, kernels.yml). Does nothing on Flatcar,
+# whose kernel comes with the Flatcar release.
 ---
-- name: Prepare the build VM for its attached GPU
+- name: Bring the OS up to date before the FIPS, STIG and GPU steps
   hosts: all
   become: true
   gather_facts: false
@@ -36,27 +38,23 @@
       PYTHONPATH: "{{ python_path }}"
     node_tmpdir_environment:
       TMPDIR: "{{ node_ansible_tmpdir }}"
-
   tasks:
-    - name: Skip unless a GPU is attached to the build VM
-      ansible.builtin.meta: end_play
-      when: not (gpu_enabled | default(false) | bool)
-
     - name: Gather facts
       ansible.builtin.setup:
-
-    - name: Upgrade the OS
+    - name: Skip operating systems whose kernel isn't upgraded here
+      ansible.builtin.meta: end_play
+      when: ansible_facts['os_family'] not in ['Debian', 'RedHat']
+    - name: Upgrade the OS  # noqa: var-naming[no-role-prefix] (the setup role's own rpms/debs)
       ansible.builtin.include_role:
         name: setup
       vars:
         rpms: []
         debs: []
-
     - name: Keep nouveau off the GPU
       ansible.builtin.include_role:
         name: gpu
         tasks_from: prepare
-
+      when: gpu_enabled | default(false) | bool
   environment: >-
     {{
       node_environment | combine(node_tmpdir_environment)

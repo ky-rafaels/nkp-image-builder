@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# First half of the attached-GPU flow (ansible/gpu-prepare.yml), run after the
+# First half of the attached-GPU flow (ansible/os-update.yml), run after the
 # setup role has brought the OS up to date and before the build reboots into
 # the newest kernel: keep nouveau from claiming the GPU at that boot, so the
 # NVIDIA driver installed by install.yml can load on the same boot.

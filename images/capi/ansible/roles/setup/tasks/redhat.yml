@@ -23,6 +23,15 @@
     - lookup('env', 'RHSM_USER') | length > 0
     - lookup('env', 'RHSM_PASS') | length > 0
 
+# Before `dnf clean`, so the upgrade reads the pinned release's metadata. An
+# air-gapped build installs from its OS package bundles instead, which a
+# harvesting build with the same pin made.
+- name: Pin the OS to minor release {{ redhat_releasever }}
+  ansible.builtin.include_tasks: release.yml
+  when:
+    - redhat_releasever | length > 0
+    - (airgap_artifacts_dir | default('')) | length == 0
+
 - name: Download packages in parallel during the build
   when:
     - ansible_facts['pkg_mgr'] == 'dnf'
@@ -95,12 +104,52 @@
     tasks_from: repo-again
   when: (airgap_artifacts_dir | default('')) | length > 0
 
+- name: Check the kernel pin
+  ansible.builtin.assert:
+    that: redhat_kernel_version is match('^[0-9]+\.[0-9]+\.[0-9]+-[0-9][^ /]*$') and not redhat_kernel_version.endswith('.' ~ ansible_facts['architecture'])
+    fail_msg: >-
+      redhat_kernel_version "{{ redhat_kernel_version }}" must be a kernel
+      version-release without the architecture, e.g. 5.14.0-687.66.1.el9_8.
+    quiet: true
+  when: redhat_kernel_version | length > 0
+
+- name: Install kernel {{ redhat_kernel_version }}
+  ansible.builtin.dnf:
+    name: kernel-{{ redhat_kernel_version }}
+    state: present
+    lock_timeout: 60
+  when: redhat_kernel_version | length > 0
+
+# A kernel installed later is newer, and newer kernels become the default.
+- name: Boot the pinned kernel by default, {{ redhat_kernel_version }}
+  ansible.builtin.shell:
+    cmd: |
+      set -o errexit
+      k=/boot/vmlinuz-{{ redhat_kernel_version }}.{{ ansible_facts['architecture'] }}
+      if [ "$(grubby --default-kernel)" = "${k}" ]; then echo unchanged; exit 0; fi
+      grubby --set-default "${k}"
+  register: setup_kernel_default
+  changed_when: setup_kernel_default.stdout is not search('unchanged')
+  when: redhat_kernel_version | length > 0
+
+# With a kernel pin, the kernel packages stay at the pinned version.
 - name: Perform a yum update  # noqa: package-latest
   ansible.builtin.dnf:
     name: "*"
     state: latest
     lock_timeout: 60
-    exclude: "{{ 'lsvpd*' if ansible_facts['distribution_major_version'] | int == 10 else omit }}"
+    exclude: >-
+      {{ ((['lsvpd*'] if ansible_facts['distribution_major_version'] | int == 10 else [])
+          + (setup_redhat_kernel_packages if redhat_kernel_version | length > 0 else []))
+         or omit }}
+
+# A newer release package can add repo files (Rocky 9.8 added
+# rocky-security.repo), which still point at the latest release.
+- name: Pin the repo files the upgrade added to {{ redhat_releasever }}
+  ansible.builtin.include_tasks: release.yml
+  when:
+    - redhat_releasever | length > 0
+    - (airgap_artifacts_dir | default('')) | length == 0
 
 - name: Install baseline dependencies
   ansible.builtin.dnf:

@@ -1,0 +1,100 @@
+# Copyright 2026 The Kubernetes Authors.
+
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+
+# http://www.apache.org/licenses/LICENSE-2.0
+
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Pins RHEL or Rocky Linux to the minor release redhat_releasever before the
+# OS upgrade, so the upgrade stays within it. Rocky's own repo files get that
+# release's baseurl in place of the mirror list ($releasever stays as it is,
+# for EPEL and other repos); RHEL gets subscription-manager release --set.
+---
+- name: Check the release pin
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] in ['RedHat', 'Rocky']
+      - redhat_releasever is match('^[0-9]+\.[0-9]+$')
+      - redhat_releasever.split('.')[0] == ansible_facts['distribution_major_version']
+      - ansible_facts['distribution_version'] is version(redhat_releasever, '<=')
+    fail_msg: >-
+      redhat_releasever "{{ redhat_releasever }}" must be a RHEL or Rocky Linux
+      {{ ansible_facts['distribution_major_version'] }}.N release no older than
+      the source image's {{ ansible_facts['distribution'] }}
+      {{ ansible_facts['distribution_version'] }}.
+    quiet: true
+
+- name: Pin Rocky Linux's repos to {{ redhat_releasever }}
+  when: ansible_facts['distribution'] == 'Rocky'
+  block:
+    - name: Check Rocky Linux's own repos are in use
+      ansible.builtin.assert:
+        that: not (disable_public_repos | bool)
+        fail_msg: >-
+          redhat_releasever pins Rocky Linux's own repos, which
+          disable_public_repos turns off; point extra_repos at Rocky Linux
+          {{ redhat_releasever }} instead.
+        quiet: true
+
+    - name: Look among the current Rocky Linux releases for {{ redhat_releasever }}
+      ansible.builtin.uri:
+        url: "{{ rocky_repo_base_url }}/pub/rocky/{{ redhat_releasever }}/BaseOS/{{ ansible_facts['architecture'] }}/os/repodata/repomd.xml"
+        method: HEAD
+        status_code: [200, 404]
+      register: setup_rocky_pub
+
+    # A release moves from pub/ to vault/ when the next one comes out.
+    - name: Use the vault for a superseded release
+      ansible.builtin.set_fact:
+        setup_rocky_contentdir: "{{ 'pub/rocky' if setup_rocky_pub.status == 200 else 'vault/rocky' }}"
+
+    - name: Check the vault has Rocky Linux {{ redhat_releasever }}
+      ansible.builtin.uri:
+        url: "{{ rocky_repo_base_url }}/vault/rocky/{{ redhat_releasever }}/BaseOS/{{ ansible_facts['architecture'] }}/os/repodata/repomd.xml"
+        method: HEAD
+      when: setup_rocky_contentdir == 'vault/rocky'
+
+    - name: Find Rocky Linux's repo files
+      ansible.builtin.find:
+        paths: /etc/yum.repos.d
+        patterns: rocky*.repo
+      register: setup_rocky_repo_files
+
+    # Every section has a mirrorlist= line and a commented-out
+    # #baseurl=http://dl.rockylinux.org/$contentdir/$releasever/... line.
+    - name: Use the baseurl of Rocky Linux instead of the mirror list, for {{ redhat_releasever }}
+      ansible.builtin.replace:
+        path: "{{ item.0.path }}"
+        regexp: "{{ item.1.regexp }}"
+        replace: "{{ item.1.replace }}"
+      loop: "{{ setup_rocky_repo_files.files | product(setup_rocky_repo_edits) | list }}"
+      loop_control:
+        label: "{{ item.0.path }}: {{ item.1.replace }}"
+      vars:
+        setup_rocky_repo_edits:
+          - regexp: '^mirrorlist='
+            replace: '#mirrorlist='
+          - regexp: '^#baseurl=https?://dl\.rockylinux\.org/\$contentdir/\$releasever/'
+            replace: "baseurl={{ rocky_repo_base_url }}/{{ setup_rocky_contentdir }}/{{ redhat_releasever }}/"
+
+- name: Pin RHEL to {{ redhat_releasever }}
+  when: ansible_facts['distribution'] == 'RedHat'
+  block:
+    - name: Check the system is registered with RHSM
+      ansible.builtin.assert:
+        that:
+          - lookup('env', 'RHSM_USER') | length > 0
+          - lookup('env', 'RHSM_PASS') | length > 0
+        fail_msg: redhat_releasever on RHEL needs RHSM (RHSM_USER and RHSM_PASS).
+        quiet: true
+
+    - name: Set the RHSM release to {{ redhat_releasever }}
+      community.general.rhsm_release:
+        release: "{{ redhat_releasever }}"

@@ -109,7 +109,21 @@ defaults:
 # `imageNameOS` overrides the {os} part of the default image name.
 # `fipsCapable` offers the FIPS 140 option for that OS (EL9 only, see `fips`),
 # `stigCapable` the DISA STIG option (EL9 only, see `stig`), `gpuCapable` the
-# GPU option (Ubuntu, RHEL 9 and Rocky 9, see `gpu`).
+# GPU option (Ubuntu, RHEL 9 and Rocky 9, see `gpu`). `packerVars` are Packer
+# variables for every build of that OS; a build's extra vars override them.
+#
+# Every RHEL, Rocky and Ubuntu build upgrades the OS first, reboots into the
+# newest kernel in its repos and removes the source image's kernel, so the
+# image carries only the patched kernel. By default that's the latest
+# release: Rocky Linux's repos follow the newest 9.x. To stay on a minor
+# release, and optionally one exact kernel, set for example on rockylinux-9:
+#   packerVars:
+#     redhat_releasever: "9.8"                         # Rocky 9.8 from the vault
+#     redhat_kernel_version: "5.14.0-687.66.1.el9_8"   # optional
+# A superseded Rocky release (in the vault) gets no more fixes. On RHEL,
+# redhat_releasever uses subscription-manager release and needs RHSM.
+# Air-gapped builds use the kernel in their OS package bundle: harvest it
+# again after changing these.
 catalog:
   operatingSystems:
     - id: ubuntu-2204
@@ -126,6 +140,9 @@ catalog:
       fipsCapable: true
       stigCapable: true
       gpuCapable: true
+      packerVars: {}
+      #  redhat_releasever: "9.8"
+      #  redhat_kernel_version: "5.14.0-687.66.1.el9_8"
     - id: rhel-9
       label: RHEL 9
       requiresImageURL: true

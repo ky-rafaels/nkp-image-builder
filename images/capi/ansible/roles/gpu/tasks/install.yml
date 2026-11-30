@@ -14,7 +14,7 @@
 
 # Installs the NVIDIA driver for the GPU attached to the build VM and checks it
 # against that GPU. Runs from node.yml right after the node role (and so the
-# setup role's OS upgrade). ansible/gpu-prepare.yml already upgraded the OS
+# setup role's OS upgrade). ansible/os-update.yml already upgraded the OS
 # and the build rebooted into the newest kernel, so the running kernel is
 # normally the one the image boots: the driver is built for it, loaded, and
 # nvidia-smi must see the GPU, or the build fails.
@@ -76,7 +76,7 @@
               ~ ('open' if gpu_nvidia_open_kernel_modules | bool else 'proprietary') ~ ' kernel modules)' }}
       for kernel(s) {{ gpu_kernels | join(', ') }}.
 
-# Only when a newer kernel was released between gpu-prepare.yml and now; the
+# Only when a newer kernel was released between os-update.yml and now; the
 # driver is still built for it, but checked against the running kernel only.
 - name: Warn that the image boots a different kernel than the one being checked
   ansible.builtin.debug:

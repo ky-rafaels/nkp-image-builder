@@ -86,7 +86,8 @@ locals {
   # differently-named ansible_scp_extra_args_env variable instead.
   ansible_scp_extra_args = var.ansible_scp_extra_args_env
 
-  # Shared by both ansible provisioners (gpu-prepare.yml and node.yml).
+  # Shared by the ansible provisioners (airgap-prepare.yml, os-update.yml and
+  # node.yml).
   # Pipelining runs each task's module over one SSH command instead of
   # mkdir + copy + chmod + run, and ControlPersist reuses one connection to
   # Packer's SSH proxy; both matter because a build runs hundreds of tasks.
@@ -141,6 +142,12 @@ locals {
       airgap_mindthegap_binary         = local.mindthegap_local_binary
       goss_local_binary                = local.goss_local_binary
       goss_download_path               = local.goss_download_path
+      redhat_releasever                = var.redhat_releasever
+      rocky_repo_base_url              = trimsuffix(var.rocky_repo_base_url, "/")
+      redhat_kernel_version            = var.redhat_kernel_version
+      setup_remove_unbooted_kernels    = var.remove_unbooted_kernels
+      # os-update.yml ran the setup role minutes before node.yml does.
+      os_update_first = true
     }),
     "--scp-extra-args=${local.ansible_scp_extra_args}",
   ]

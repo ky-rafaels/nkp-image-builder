@@ -450,6 +450,11 @@ func (r *BuildRequest) packerVars(cfg *Config) map[string]string {
 	plain := strings.TrimPrefix(r.KubernetesVersion, "v")
 
 	vars := map[string]string{}
+	if o, ok := cfg.osByID(r.OS); ok {
+		for k, v := range o.PackerVars {
+			vars[k] = v
+		}
+	}
 	for k, v := range r.ExtraVars {
 		vars[k] = v
 	}
